@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EvolutionCMS\ManagerTwoFactor;
+
+use EvolutionCMS\Auth\LoginPipeline;
+use EvolutionCMS\Auth\PipelineUserManager;
+use EvolutionCMS\ManagerTwoFactor\Auth\TwoFactorUserManager;
+use EvolutionCMS\ManagerTwoFactor\Http\SettingsPage;
+use EvolutionCMS\ManagerTwoFactor\Http\HashChallengePage;
+use EvolutionCMS\ManagerTwoFactor\Security\Csrf;
+use EvolutionCMS\ManagerTwoFactor\Security\SecretCipher;
+use EvolutionCMS\UserManager\Services\UserManager;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Facade;
+
+final class TwoFactorServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(dirname(__DIR__) . '/config/manager_two_factor.php', 'manager_two_factor');
+        if (!$this->app['config']->get('manager_two_factor.enabled', false)) {
+            return;
+        }
+        $this->app->singleton(SecretCipher::class, fn() => new SecretCipher((string) $this->app['config']->get('manager_two_factor.key')));
+        $this->app->singleton(TwoFactorStore::class, fn() => new TwoFactorStore($this->app['db']->connection()));
+        $this->app->singleton(TwoFactorService::class);
+        $this->app->extend('UserManager', function (object $manager): TwoFactorUserManager {
+            // Do not silently discard another extra's custom authentication implementation.
+            if (!in_array($manager::class, [PipelineUserManager::class, UserManager::class], true)) {
+                throw new \RuntimeException('Manager 2FA requires an explicit adapter for the configured UserManager.');
+            }
+            return new TwoFactorUserManager(new LoginPipeline($this->app));
+        });
+        $this->app->alias('UserManager', UserManager::class);
+        $this->app->alias('UserManager', PipelineUserManager::class);
+        $this->app->alias('UserManager', \EvolutionCMS\Interfaces\UserManagerInterface::class);
+        Facade::clearResolvedInstance('UserManager');
+        $this->app->rebinding('UserManager', static function ($app, object $manager): void {
+            if (!$manager instanceof TwoFactorUserManager) {
+                throw new \RuntimeException('Manager 2FA requires an explicit adapter for a replacement UserManager.');
+            }
+            Facade::clearResolvedInstance('UserManager');
+        });
+    }
+
+    public function boot(): void
+    {
+        $root = dirname(__DIR__);
+        $this->loadMigrationsFrom($root . '/database/migrations');
+        $this->publishes([$root . '/config/manager_two_factor.php' => EVO_CORE_PATH . 'custom/config/manager_two_factor.php'], 'manager-two-factor-config');
+        if (!$this->app['config']->get('manager_two_factor.enabled', false)) {
+            return;
+        }
+        if (!class_exists(PipelineUserManager::class)) {
+            throw new \RuntimeException('Manager 2FA requires the complete Evolution CMS 3.5.9 login pipeline.');
+        }
+        // Validate activation even when another package resolved UserManager before this provider.
+        $this->app->make(SecretCipher::class);
+        if (!$this->app->make('UserManager') instanceof TwoFactorUserManager) {
+            throw new \RuntimeException('Manager 2FA authentication binding was replaced.');
+        }
+
+        $this->app['events']->listen('evolution.OnManagerLoginFormRender', static function (): string {
+            $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            return '<div class="form-group"><label for="two-factor-code">' . $escape(Text::get('code_label')) . '</label>'
+                . '<input class="form-control" id="two-factor-code" name="two_factor_code" type="text" autocomplete="one-time-code" maxlength="35" spellcheck="false">'
+                . '<small>' . $escape(Text::get('login_hint')) . '</small>'
+                . '<input type="hidden" name="two_factor_token" value="' . $escape(Csrf::token()) . '"></div>';
+        });
+        $this->app['events']->listen('evolution.OnManagerMenuPrerender', static function (array $params): string {
+            $menu = $params['menu'];
+            $menu['manager-two-factor'] = [
+                'manager-two-factor', 'main', '2FA', 'index.php?a=2&evo_2fa=settings',
+                Text::get('title'), '', '', 'main', 0, 95, '',
+            ];
+            return serialize($menu);
+        });
+        $this->app['events']->listen('evolution.OnManagerPageInit', function (array $params): void {
+            if (($_GET['evo_2fa'] ?? null) === 'settings') {
+                $this->app->make(SettingsPage::class)->handle(request())->send();
+                exit;
+            }
+            if ((int) ($params['action'] ?? -1) === 0 && request()->isMethod('GET') && isset($_GET['hash'])) {
+                $response = $this->app->make(HashChallengePage::class)->handle(request());
+                if ($response !== null) {
+                    $response->send();
+                    exit;
+                }
+            }
+        });
+    }
+}
