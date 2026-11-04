@@ -152,6 +152,10 @@ $page = new SettingsPage($factors, new PasswordConfirmation(), $totp);
 $_SESSION = [];
 check($page->handle(Request::create(EVO_MANAGER_URL))->getStatusCode() === 403, 'anonymous settings request rejected');
 $_SESSION = ['mgrValidated' => 1, 'mgrInternalKey' => 3, 'evo_manager_2fa_csrf' => $token];
+$overview = $page->handle(Request::create(EVO_MANAGER_URL));
+check(!str_contains($overview->getContent(), '<form') && str_contains($overview->getContent(), 'two_factor_action=begin'), 'disabled overview offers setup without requesting credentials');
+$beginScreen = $page->handle(Request::create(EVO_MANAGER_URL . '?two_factor_action=begin'));
+check(str_contains($beginScreen->getContent(), 'name="password"') && !str_contains($beginScreen->getContent(), 'name="two_factor_code"') && !$factors->pending(3, time()), 'choosing setup requests only a password without generating a secret');
 $post = ['operation' => 'begin', 'password' => 'test-password', 'two_factor_token' => $token, '_token' => csrf_token(), 'user_id' => 1];
 check($page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['two_factor_token' => 'bad'])))->getStatusCode() === 422, 'settings requires CSRF');
 check(!$factors->pending(3, time()), 'CSRF failure cannot generate secret');
@@ -166,6 +170,7 @@ check($response->getStatusCode() === 200 && $factors->enabled(3), 'settings conf
 $plainCodes = [];
 preg_match_all('/[0-9a-f]{8}(?:-[0-9a-f]{8}){3}/', $response->getContent(), $plainCodes);
 check(count($plainCodes[0]) === 10, 'settings displays recovery codes once');
+check(!str_contains($response->getContent(), '<form') && str_contains($response->getContent(), '>Done</a>'), 'successful enrollment shows codes and Done without another credential form');
 check(str_contains($response->getContent(), 'id="copy-recovery-codes"') && str_contains($response->getContent(), 'id="download-recovery-codes"'), 'issued recovery codes have copy and text download controls');
 preg_match('/<script>(.*?)<\/script>/s', $response->getContent(), $script);
 $scriptHash = base64_encode(hash('sha256', $script[1], true));
@@ -174,8 +179,26 @@ check(str_contains($response->getContent(), '<body class="darkness">') && str_co
 $reload = $page->handle(Request::create(EVO_MANAGER_URL));
 check(!str_contains($reload->getContent(), $plainCodes[0][0]) && !str_contains($reload->getContent(), $pendingSecret), 'reload never reveals saved secret or recovery codes');
 check(!str_contains($reload->getContent(), 'id="recovery-actions"') && !str_contains($reload->headers->get('Content-Security-Policy'), 'script-src'), 'reload has neither recovery export controls nor script permission');
+check(!str_contains($reload->getContent(), '<form') && str_contains($reload->getContent(), '2FA enabled') && str_contains($reload->getContent(), 'two_factor_action=regenerate') && str_contains($reload->getContent(), 'two_factor_action=disable'), 'enabled overview shows status and two actions without requesting credentials');
+$beforeChoice = (array)$store->read(3);
+foreach (['regenerate', 'disable'] as $operation) {
+    $confirmation = $page->handle(Request::create(EVO_MANAGER_URL . '?two_factor_action=' . $operation));
+    check(str_contains($confirmation->getContent(), 'name="password"') && str_contains($confirmation->getContent(), 'name="two_factor_code"') && str_contains($confirmation->getContent(), 'value="' . $operation . '"') && str_contains($confirmation->getContent(), '>Cancel</a>') && (array)$store->read(3) === $beforeChoice, $operation . ' GET only opens confirmation and does not modify factors');
+    $wrongPassword = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => $operation, 'password' => 'wrong', 'two_factor_code' => $plainCodes[0][0]])));
+    check($wrongPassword->getStatusCode() === 422 && str_contains($wrongPassword->getContent(), 'value="' . $operation . '"') && (array)$store->read(3) === $beforeChoice, $operation . ' password failure retains the chosen form and leaves factors unchanged');
+}
+$invalidChoice = $page->handle(Request::create(EVO_MANAGER_URL . '?two_factor_action=unknown'));
+check(!str_contains($invalidChoice->getContent(), '<form') && (array)$store->read(3) === $beforeChoice, 'unknown action falls back to the unchanged overview');
+$cancelled = $page->handle(Request::create(EVO_MANAGER_URL));
+check(!str_contains($cancelled->getContent(), '<form') && (array)$store->read(3) === $beforeChoice, 'cancel returns to overview without changing factors');
+$missingCode = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => 'disable'])));
+check($missingCode->getStatusCode() === 422 && $factors->enabled(3) && str_contains($missingCode->getContent(), 'value="disable"'), 'disable still requires a second factor and retains confirmation on failure');
 $regenerated = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => 'regenerate', 'two_factor_code' => $plainCodes[0][0]])));
 check($regenerated->getStatusCode() === 200 && str_contains($regenerated->getContent(), 'id="recovery-actions"') && !str_contains($regenerated->getContent(), $plainCodes[0][0]), 'regeneration exports only newly issued recovery codes');
+check(!str_contains($regenerated->getContent(), '<form') && !str_contains($regenerated->getContent(), 'two_factor_action=disable') && str_contains($regenerated->getContent(), '>Done</a>'), 'regeneration finishes with code saving and Done instead of another credential form');
+preg_match('/[0-9a-f]{8}(?:-[0-9a-f]{8}){3}/', $regenerated->getContent(), $newCode);
+$disabled = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => 'disable', 'two_factor_code' => $newCode[0]])));
+check($disabled->getStatusCode() === 200 && !$factors->enabled(3) && !str_contains($disabled->getContent(), '<form') && str_contains($disabled->getContent(), 'two_factor_action=begin'), 'successful disable returns to disabled overview without credential fields');
 $db->table('users')->where('id', 3)->update(['username' => '<script>alert(1)</script>']);
 check(!str_contains($page->handle(Request::create(EVO_MANAGER_URL))->getContent(), '<script>alert'), 'account label is HTML escaped');
 

@@ -53,6 +53,9 @@ final class SettingsPage
         $error = $message = $secret = $qr = null;
         $codes = [];
         $status = 200;
+        // GET selects a confirmation screen only; all changes still require an authenticated POST.
+        $action = $request->isMethod('POST') ? $request->input('operation') : $request->query('two_factor_action');
+        $action = in_array($action, ['begin', 'confirm', 'regenerate', 'disable'], true) ? $action : null;
         if ($request->isMethod('POST')) {
             try {
                 Csrf::verify($request->input('two_factor_token'));
@@ -68,18 +71,22 @@ final class SettingsPage
                         $uri = $this->totp->uri($secret, (string)config('manager_two_factor.issuer', 'Evolution CMS'), $user->username);
                         $writer = new Writer(new ImageRenderer(new RendererStyle(240), new SvgImageBackEnd()));
                         $qr = 'data:image/svg+xml;base64,' . base64_encode($writer->writeString($uri));
+                        $action = 'confirm';
                         break;
                     case 'confirm':
                         $codes = $this->factors->confirm($id, $code, time());
                         $message = Text::get('enabled_message');
+                        $action = null;
                         break;
                     case 'regenerate':
                         $codes = $this->factors->regenerate($id, $code, time());
                         $message = Text::get('regenerated_message');
+                        $action = null;
                         break;
                     case 'disable':
                         $this->factors->disable($id, $code, time());
                         $message = Text::get('disabled_message');
+                        $action = null;
                         break;
                     default:
                         throw new TwoFactorException('invalid_request');
@@ -91,6 +98,11 @@ final class SettingsPage
         }
         $enabled = $this->factors->enabled((int)$user->getKey());
         $pending = $this->factors->pending((int)$user->getKey(), time());
+        if (!in_array($action, $enabled ? ['regenerate', 'disable'] : ['begin', 'confirm'], true)) {
+            $action = null;
+        } elseif ($action === 'confirm' && !$pending) {
+            $action = 'begin';
+        }
         $token = Csrf::token();
         $coreToken = csrf_token();
         $theme = evo()->make('ManagerTheme');
