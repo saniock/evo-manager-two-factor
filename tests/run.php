@@ -166,8 +166,16 @@ check($response->getStatusCode() === 200 && $factors->enabled(3), 'settings conf
 $plainCodes = [];
 preg_match_all('/[0-9a-f]{8}(?:-[0-9a-f]{8}){3}/', $response->getContent(), $plainCodes);
 check(count($plainCodes[0]) === 10, 'settings displays recovery codes once');
+check(str_contains($response->getContent(), 'id="copy-recovery-codes"') && str_contains($response->getContent(), 'id="download-recovery-codes"'), 'issued recovery codes have copy and text download controls');
+preg_match('/<script>(.*?)<\/script>/s', $response->getContent(), $script);
+$scriptHash = base64_encode(hash('sha256', $script[1], true));
+check(str_contains($response->headers->get('Content-Security-Policy'), "script-src 'sha256-{$scriptHash}'"), 'CSP permits the exact recovery script without allowing other inline scripts');
+check(str_contains($response->getContent(), '<body class="darkness">') && str_contains($response->getContent(), '/media/style/test/css/styles.min.css?v=3.5.9'), 'settings use the active EVO stylesheet and manager color mode');
 $reload = $page->handle(Request::create(EVO_MANAGER_URL));
 check(!str_contains($reload->getContent(), $plainCodes[0][0]) && !str_contains($reload->getContent(), $pendingSecret), 'reload never reveals saved secret or recovery codes');
+check(!str_contains($reload->getContent(), 'id="recovery-actions"') && !str_contains($reload->headers->get('Content-Security-Policy'), 'script-src'), 'reload has neither recovery export controls nor script permission');
+$regenerated = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => 'regenerate', 'two_factor_code' => $plainCodes[0][0]])));
+check($regenerated->getStatusCode() === 200 && str_contains($regenerated->getContent(), 'id="recovery-actions"') && !str_contains($regenerated->getContent(), $plainCodes[0][0]), 'regeneration exports only newly issued recovery codes');
 $db->table('users')->where('id', 3)->update(['username' => '<script>alert(1)</script>']);
 check(!str_contains($page->handle(Request::create(EVO_MANAGER_URL))->getContent(), '<script>alert'), 'account label is HTML escaped');
 

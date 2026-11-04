@@ -35,7 +35,7 @@ final class SettingsPage
             // EVO also validates the same-site Referer before dispatching manager POSTs.
             'Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache', 'Referrer-Policy' => 'same-origin',
             'X-Frame-Options' => 'SAMEORIGIN', 'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
+            'Content-Security-Policy' => "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
         ];
         if (empty($_SESSION['mgrValidated']) || (int)($_SESSION['mgrInternalKey'] ?? 0) < 1) {
             return new Response(Text::get('unauthorized'), 403, $headers);
@@ -93,6 +93,13 @@ final class SettingsPage
         $pending = $this->factors->pending((int)$user->getKey(), time());
         $token = Csrf::token();
         $coreToken = csrf_token();
+        $theme = evo()->make('ManagerTheme');
+        $recoveryScript = '';
+        if ($codes !== []) {
+            $recoveryScript = file_get_contents(dirname(__DIR__, 2) . '/resources/js/recovery-codes.js');
+            $scriptHash = base64_encode(hash('sha256', $recoveryScript, true));
+            $headers['Content-Security-Policy'] .= "; script-src 'sha256-" . $scriptHash . "'";
+        }
         $url = rtrim(EVO_MANAGER_URL, '/') . '/?a=2&evo_2fa=settings';
         $t = static fn(string $key): string => Text::get($key);
         $escape = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

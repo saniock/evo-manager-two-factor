@@ -68,6 +68,11 @@ evo()->instance('config', new \Illuminate\Config\Repository([
 ]));
 evo()->instance('request', \Illuminate\Http\Request::create('https://example.test/manager/', 'POST'));
 evo()->instance('events', new \Illuminate\Events\Dispatcher(evo()));
+evo()->instance('ManagerTheme', new class {
+    public function css(): string { return 'https://example.test/manager/media/style/test/css/styles.min.css?v=3.5.9'; }
+    public function getThemeStyle(): string { return 'darkness'; }
+    public function getLang(): string { return 'ru'; }
+});
 $translator = new \Illuminate\Translation\Translator(new \Illuminate\Translation\ArrayLoader(), 'en');
 evo()->instance('translator', $translator);
 evo()->instance('validator', new \Illuminate\Validation\Factory($translator, evo()));
