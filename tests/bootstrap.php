@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // Deliberately no CMS bootstrap, .env, production connection, HTTP or artisan.
 function evo() { return $GLOBALS['twoFactorTestApp']; }
+function EvolutionCMS() { return evo(); }
 function app($abstract = null, array $parameters = []) { return $abstract === null ? evo() : evo()->make($abstract, $parameters); }
 function config($key = null, $default = null) { return $key === null ? app('config') : app('config')->get($key, $default); }
 function request($key = null, $default = null) { return $key === null ? app('request') : app('request')->input($key, $default); }
@@ -24,9 +25,11 @@ if (!is_file($autoload)) {
 $loader = require $autoload;
 $loader->setClassMapAuthoritative(false);
 $loader->addPsr4('EvolutionCMS\\ManagerTwoFactor\\', dirname(__DIR__) . '/src/', true);
-$vendorCore = dirname($autoload) . '/evolutioncms/evolution/core/src';
-if (is_dir($vendorCore)) {
-    $loader->addPsr4('EvolutionCMS\\', $vendorCore);
+foreach (['evolution-cms/evolution', 'evolutioncms/evolution'] as $package) {
+    $vendorCore = dirname($autoload) . '/' . $package . '/core/src';
+    if (is_dir($vendorCore)) {
+        $loader->addPsr4('EvolutionCMS\\', $vendorCore);
+    }
 }
 if ($snapshot = getenv('EVO_2FA_TEST_CORE')) {
     $loader->addPsr4('EvolutionCMS\\', $snapshot, true);

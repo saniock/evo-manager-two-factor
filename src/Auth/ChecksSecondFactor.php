@@ -16,7 +16,7 @@ trait ChecksSecondFactor
     protected function checkSecondFactor(): void
     {
         if ($this->context === 'mgr') {
-            evo()->make(FactorGate::class)->check((int) $this->user->getKey(), $this->context, $this->userData);
+            evo()->make(FactorGate::class)->check((int)$this->user->getKey(), $this->context, $this->userData);
         }
     }
 }

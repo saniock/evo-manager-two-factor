@@ -22,26 +22,29 @@ use Symfony\Component\HttpFoundation\Response;
 final class SettingsPage
 {
     public function __construct(
-        private readonly TwoFactorService $factors,
+        private readonly TwoFactorService     $factors,
         private readonly PasswordConfirmation $passwords,
-        private readonly Totp $totp,
-    ) {}
+        private readonly Totp                 $totp,
+    )
+    {
+    }
 
     public function handle(Request $request): Response
     {
         $headers = [
-            'Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache', 'Referrer-Policy' => 'no-referrer',
+            // EVO also validates the same-site Referer before dispatching manager POSTs.
+            'Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache', 'Referrer-Policy' => 'same-origin',
             'X-Frame-Options' => 'SAMEORIGIN', 'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'",
         ];
-        if (empty($_SESSION['mgrValidated']) || (int) ($_SESSION['mgrInternalKey'] ?? 0) < 1) {
+        if (empty($_SESSION['mgrValidated']) || (int)($_SESSION['mgrInternalKey'] ?? 0) < 1) {
             return new Response(Text::get('unauthorized'), 403, $headers);
         }
         if (config('manager_two_factor.require_https', true) && !$request->isSecure()) {
             return new Response(Text::get('https_required'), 403, $headers);
         }
-        $user = User::query()->find((int) $_SESSION['mgrInternalKey']);
-        if ($user === null || $user->attributes === null || (int) $user->attributes->blocked === 1) {
+        $user = User::query()->find((int)$_SESSION['mgrInternalKey']);
+        if ($user === null || $user->attributes === null || (int)$user->attributes->blocked === 1) {
             return new Response(Text::get('unauthorized'), 403, $headers);
         }
         if (!in_array($request->method(), ['GET', 'POST'], true)) {
@@ -58,11 +61,11 @@ final class SettingsPage
                 $this->passwords->check($user, is_string($password) ? $password : '');
                 $input = $request->input('two_factor_code');
                 $code = is_string($input) ? trim($input) : '';
-                $id = (int) $user->getKey();
+                $id = (int)$user->getKey();
                 switch ($request->input('operation')) {
                     case 'begin':
                         $secret = $this->factors->begin($id, time());
-                        $uri = $this->totp->uri($secret, (string) config('manager_two_factor.issuer', 'Evolution CMS'), $user->username);
+                        $uri = $this->totp->uri($secret, (string)config('manager_two_factor.issuer', 'Evolution CMS'), $user->username);
                         $writer = new Writer(new ImageRenderer(new RendererStyle(240), new SvgImageBackEnd()));
                         $qr = 'data:image/svg+xml;base64,' . base64_encode($writer->writeString($uri));
                         break;
@@ -86,13 +89,13 @@ final class SettingsPage
                 $status = 422;
             }
         }
-        $enabled = $this->factors->enabled((int) $user->getKey());
-        $pending = $this->factors->pending((int) $user->getKey(), time());
+        $enabled = $this->factors->enabled((int)$user->getKey());
+        $pending = $this->factors->pending((int)$user->getKey(), time());
         $token = Csrf::token();
         $coreToken = csrf_token();
         $url = rtrim(EVO_MANAGER_URL, '/') . '/?a=2&evo_2fa=settings';
         $t = static fn(string $key): string => Text::get($key);
-        $escape = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $escape = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         ob_start();
         try {
             require dirname(__DIR__, 2) . '/resources/views/settings.php';

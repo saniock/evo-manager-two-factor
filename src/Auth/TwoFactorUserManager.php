@@ -6,6 +6,7 @@ namespace EvolutionCMS\ManagerTwoFactor\Auth;
 
 use EvolutionCMS\Auth\LoginAttempt;
 use EvolutionCMS\Auth\PipelineUserManager;
+use SensitiveParameter;
 
 /** Preserves EVO login pipes and installs the factor check at their terminal services. */
 final class TwoFactorUserManager extends PipelineUserManager
@@ -31,7 +32,7 @@ final class TwoFactorUserManager extends PipelineUserManager
         return (new IdLogin($userData, $events, $cache))->process();
     }
 
-    private function runGuarded(string $stage, string $service, #[\SensitiveParameter] array $data, bool $events, bool $cache): mixed
+    private function runGuarded(string $stage, string $service, #[SensitiveParameter] array $data, bool $events, bool $cache): mixed
     {
         return $this->pipeline->run(
             new LoginAttempt($stage, $data, $this, $events, $cache),

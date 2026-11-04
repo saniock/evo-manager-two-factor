@@ -14,7 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
 /** Native password-recovery links need a POST form before core hashLogin can proceed. */
 final class HashChallengePage
 {
-    public function __construct(private readonly TwoFactorService $factors) {}
+    public function __construct(private readonly TwoFactorService $factors)
+    {
+    }
 
     public function handle(Request $request): ?Response
     {
@@ -23,7 +25,8 @@ final class HashChallengePage
             return null;
         }
         $headers = [
-            'Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'no-referrer',
+            // Preserve EVO's manager Referer check without disclosing recovery URLs off-site.
+            'Cache-Control' => 'no-store, private', 'Referrer-Policy' => 'same-origin',
             'Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         ];
@@ -31,7 +34,7 @@ final class HashChallengePage
             return new Response(Text::get('https_required'), 403, $headers);
         }
         $user = User::query()->where('cachepwd', $hash)->first();
-        if ($user === null || !$this->factors->enabled((int) $user->getKey())) {
+        if ($user === null || !$this->factors->enabled((int)$user->getKey())) {
             return null;
         }
         $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

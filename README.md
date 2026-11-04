@@ -5,7 +5,38 @@
 административного модуля.
 Первая версия рассчитана на **EVO 3.5.9 / ветку 3.5**, PHP 8.3+.
 Совместимость с более ранними 3.5 и с 3.6 не подтверждена.
-Пакет ещё не опубликован в Composer-репозитории; лицензия пока `proprietary`.
+Исходники: [saniock/evo-manager-two-factor](https://github.com/saniock/evo-manager-two-factor).
+Пакет устанавливается через Composer VCS; в Packagist пока не опубликован.
+Первый выпуск — `v0.1.0-beta.1`: перед активацией нужна проверка на целевом EVO.
+
+Лицензия: [GNU GPL версии 3 или любой более поздней версии](LICENSE).
+
+## Установка из GitHub
+
+Из корня установленного EVO с полным ядром 3.5.9:
+
+```sh
+composer -d core config repositories.evo-manager-two-factor vcs https://github.com/saniock/evo-manager-two-factor
+php core/artisan package:installrequire saniock/evo-manager-two-factor 0.1.0-beta.1 --no-dev
+php core/artisan package:discover
+php core/artisan vendor:publish --tag=manager-two-factor-config
+```
+
+Пакет по умолчанию выключен. До включения применить только его миграцию:
+
+```sh
+php core/artisan migrate --path=vendor/saniock/evo-manager-two-factor/database/migrations --force
+```
+
+Затем выполнить шаги 4–7 ниже: отдельный ключ, HTTPS, включение конфигурации и
+проверка входа. Не запускать общий `composer update` или миграции всего проекта
+для установки этого пакета. На рабочем сайте предварительно сохранить текущие
+Composer-манифесты, lock-файл, конфигурацию и резервную копию БД.
+
+Версия в `core/composer.json` сама по себе не доказывает совместимость: должны
+быть доступны `EvolutionCMS\Auth\LoginPipeline`, `LoginAttempt`,
+`PipelineUserManager` и `EvolutionCMS\Interfaces\UserManagerInterface`.
+При неполном обновлении ядра сначала восстановить штатную установку EVO.
 
 ## Возможности
 
@@ -44,10 +75,14 @@
 
    ```sh
    composer -d core config repositories.evo-manager-two-factor path custom/packages/ManagerTwoFactor
-   composer -d core require 'saniock/evo-manager-two-factor:@dev'
+   php core/artisan package:installrequire saniock/evo-manager-two-factor @dev
    php core/artisan package:discover
    php core/artisan vendor:publish --tag=manager-two-factor-config
    ```
+
+   `package:installrequire` записывает зависимость в `core/custom/composer.json`:
+   именно этот файл EVO использует для обнаружения провайдера. Обычный
+   `composer -d core require` без такой записи установит файлы, но не подключит 2FA.
 
 3. Применить **только миграцию пакета**, пока `enabled=false`:
 
@@ -69,6 +104,8 @@
 5. В `core/custom/config/manager_two_factor.php` задать своё название `issuer`
    и `enabled => true`. Настроить HTTPS и синхронизацию времени серверов.
    `require_https => false` предназначен только для изолированной разработки.
+   После изменения конфигурации выполнить `php core/artisan package:discover`,
+   чтобы сбросить кеш конфигурации EVO.
 6. Войти в менеджер, открыть пункт **2FA**, ввести текущий пароль, отсканировать
    QR-код, подтвердить новым кодом и сохранить резервные коды.
 7. В отдельном браузере проверить отказ без кода, успешный вход и резервный код.
@@ -77,6 +114,15 @@
 Прямая ссылка настроек: `<manager-url>/?a=2&evo_2fa=settings`.
 При нестандартной теме форма входа должна выводить событие
 `OnManagerLoginFormRender`, меню — `OnManagerMenuPrerender`.
+Пакет добавляет обработчик отправки формы: стандартный AJAX-обработчик EVO 3.5.9
+перечисляет поля вручную и пропускает второй фактор. Обработчик пакета отправляет
+все поля через `FormData`, сохраняет штатные сообщения об ошибках и переход после
+успешного входа. Если тема ограничивает JavaScript через CSP или имеет собственную
+логику входа, нужно проверить отправку `two_factor_code`, `two_factor_token` и `_token`.
+
+Страницы пакета используют `Referrer-Policy: same-origin`: EVO проверяет `Referer`
+до обработки POST-запроса. Заголовок передаётся внутри сайта, включая установки
+в подкаталоге, и не передаётся на внешние сайты.
 
 ## Контракт интеграции
 
@@ -128,10 +174,11 @@ CSRF-токен создаёт `Security\Csrf::token()`. Пакет не хра�
 
 ## Проверка без CMS и production
 
-Из корня этого репозитория после установки зависимостей:
+Из корня этого репозитория (PHP 8.3+, расширение `pdo_sqlite`):
 
 ```sh
-php tests/run.php
+composer install --no-scripts --no-plugins
+composer test
 ```
 
 Если зависимости предоставляет отдельная установка EVO, можно использовать
@@ -150,8 +197,27 @@ EVO LoginPipeline/user-manager и отдельную PHP-сессию. Конт�
 Проверены RFC-векторы, шифрование, подтверждение настройки, повторное
 использование, лимиты, замена/отключение, отсутствие сессии до второго фактора,
 альтернативные входы, восстановление, CSRF, разделение пользователей, QR и
-регистрация провайдера. Полный HTTP-прогон менеджера, MySQL-конкурентность и
-production-приёмка **не подтверждены**.
+регистрация провайдера. Все 85 проверок прошли на PHP 8.3.33 и 8.5.9 с собственными
+Composer-зависимостями репозитория, включая `user-manager` 1.0.15 и BaconQrCode 3.1.1.
+
+### Проверка на установленном EVO
+
+04.11.2026 выполнен браузерный прогон в Chrome на отдельном EVO 3.5.9,
+PHP 8.3.33, SQLite с префиксом `evo_` и штатной темой менеджера:
+
+- Обнаружение провайдера через `core/custom/composer.json`, публикация конфигурации
+  и применение миграции.
+- Вход до включения 2FA, открытие пункта меню, локальный QR-код и подтверждение TOTP.
+- Однократный показ десяти резервных кодов, отсутствие кодов и секрета при повторном GET.
+- Отказ без второго фактора, успешный вход с TOTP и резервным кодом,
+  отказ при повторном использовании резервного кода.
+- Отказ при неверном пароле/факторе на странице настроек, отображение ошибки во фрейме EVO.
+- Штатная ссылка восстановления требует второй фактор, после успешного подтверждения
+  открывает страницу смены пароля и погашает токен ссылки. Отправка email не выполнялась.
+
+Стенд использовал только синтетическую учётную запись, локальный HTTP и отдельную БД.
+MySQL-конкурентность, HTTPS за reverse proxy, другие темы и production-приёмка
+**не подтверждены**.
 
 Исходные контракты: [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238),
 [EVO 3.5.9 LoginPipeline](https://github.com/evolution-cms/evolution/blob/3.5.9/core/src/Auth/LoginPipeline.php),

@@ -1,3 +1,7 @@
 /vendor/
 /composer.lock
+/.idea/
+/.env
+/.env.*
+/.DS_Store
 !/.env.example

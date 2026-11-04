@@ -7,10 +7,11 @@ namespace EvolutionCMS\ManagerTwoFactor\Auth;
 use EvolutionCMS\ManagerTwoFactor\TwoFactorException;
 use EvolutionCMS\Models\User;
 use EvolutionCMS\UserManager\Services\Users\UserLogin;
+use SensitiveParameter;
 
 final class PasswordConfirmation
 {
-    public function check(User $user, #[\SensitiveParameter] string $password): void
+    public function check(User $user, #[SensitiveParameter] string $password): void
     {
         if ($password === '' || strlen($password) > 4096) {
             throw new TwoFactorException('invalid_login');

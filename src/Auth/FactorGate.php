@@ -7,12 +7,15 @@ namespace EvolutionCMS\ManagerTwoFactor\Auth;
 use EvolutionCMS\ManagerTwoFactor\Security\Csrf;
 use EvolutionCMS\ManagerTwoFactor\TwoFactorException;
 use EvolutionCMS\ManagerTwoFactor\TwoFactorService;
+use SensitiveParameter;
 
 final class FactorGate
 {
-    public function __construct(private readonly TwoFactorService $factors) {}
+    public function __construct(private readonly TwoFactorService $factors)
+    {
+    }
 
-    public function check(int $userId, string $context, #[\SensitiveParameter] array $data): void
+    public function check(int $userId, string $context, #[SensitiveParameter] array $data): void
     {
         if ($context !== 'mgr' || !$this->factors->enabled($userId)) {
             return;

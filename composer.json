@@ -2,7 +2,12 @@
     "name": "saniock/evo-manager-two-factor",
     "description": "TOTP and single-use recovery codes for Evolution CMS manager login",
     "type": "evolutioncms-plugin",
-    "license": "proprietary",
+    "homepage": "https://github.com/saniock/evo-manager-two-factor",
+    "support": {
+        "issues": "https://github.com/saniock/evo-manager-two-factor/issues",
+        "source": "https://github.com/saniock/evo-manager-two-factor"
+    },
+    "license": "GPL-3.0-or-later",
     "require": {
         "php": "^8.3",
         "ext-hash": "*",
@@ -12,6 +17,20 @@
         "illuminate/encryption": "^12.0",
         "paragonie/constant_time_encoding": "^3.0",
         "bacon/bacon-qr-code": "^2.0|^3.0"
+    },
+    "require-dev": {
+        "ext-pdo_sqlite": "*",
+        "illuminate/config": "^12.0",
+        "illuminate/database": "^12.0",
+        "illuminate/events": "^12.0",
+        "illuminate/http": "^12.0",
+        "illuminate/translation": "^12.0",
+        "illuminate/validation": "^12.0",
+        "vlucas/phpdotenv": "^5.6.1"
+    },
+    "config": {
+        "platform": {"php": "8.3.0"},
+        "sort-packages": true
     },
     "autoload": {
         "psr-4": {"EvolutionCMS\\ManagerTwoFactor\\": "src/"}

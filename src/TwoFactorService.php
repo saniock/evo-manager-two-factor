@@ -6,15 +6,18 @@ namespace EvolutionCMS\ManagerTwoFactor;
 
 use EvolutionCMS\ManagerTwoFactor\Security\SecretCipher;
 use EvolutionCMS\ManagerTwoFactor\Security\Totp;
+use SensitiveParameter;
 
 /** Account-scoped enrollment, throttling and single-use factor verification. */
 final class TwoFactorService
 {
     public function __construct(
         private readonly TwoFactorStore $store,
-        private readonly Totp $totp,
-        private readonly SecretCipher $cipher,
-    ) {}
+        private readonly Totp           $totp,
+        private readonly SecretCipher   $cipher,
+    )
+    {
+    }
 
     public function enabled(int $userId): bool
     {
@@ -42,27 +45,27 @@ final class TwoFactorService
         });
     }
 
-    public function confirm(int $userId, #[\SensitiveParameter] string $code, int $now): array
+    public function confirm(int $userId, #[SensitiveParameter] string $code, int $now): array
     {
         return $this->execute($userId, $code, $now, 'confirm');
     }
 
-    public function verify(int $userId, #[\SensitiveParameter] string $code, int $now): void
+    public function verify(int $userId, #[SensitiveParameter] string $code, int $now): void
     {
         $this->execute($userId, $code, $now, 'verify');
     }
 
-    public function disable(int $userId, #[\SensitiveParameter] string $code, int $now): void
+    public function disable(int $userId, #[SensitiveParameter] string $code, int $now): void
     {
         $this->execute($userId, $code, $now, 'disable');
     }
 
-    public function regenerate(int $userId, #[\SensitiveParameter] string $code, int $now): array
+    public function regenerate(int $userId, #[SensitiveParameter] string $code, int $now): array
     {
         return $this->execute($userId, $code, $now, 'regenerate');
     }
 
-    private function execute(int $userId, #[\SensitiveParameter] string $code, int $now, string $operation): array
+    private function execute(int $userId, #[SensitiveParameter] string $code, int $now, string $operation): array
     {
         $result = $this->store->locked($userId, function (object $row) use ($code, $now, $operation): array|string {
             if ($operation === 'confirm' && ($row->secret !== null || $row->pending_secret === null || $row->pending_until <= $now)) {
@@ -80,7 +83,7 @@ final class TwoFactorService
             }
             ++$row->attempts;
             $encrypted = $operation === 'confirm' ? $row->pending_secret : $row->secret;
-            $step = $this->totp->matchStep($this->cipher->decrypt($encrypted), $code, $now, (int) $row->last_step);
+            $step = $this->totp->matchStep($this->cipher->decrypt($encrypted), $code, $now, (int)$row->last_step);
             $hashes = json_decode($row->recovery_hashes ?? '[]', true, 512, JSON_THROW_ON_ERROR);
             $recovery = false;
             if ($operation !== 'confirm' && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}\z/Di', $code) === 1) {

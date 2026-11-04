@@ -159,7 +159,7 @@ check($page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post
 $response = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', $post));
 check($response->getStatusCode() === 200 && str_contains($response->getContent(), 'data:image/svg+xml;base64,'), 'setup renders a local QR code');
 check($factors->pending(3, time()) && !$factors->pending(1, time()), 'user_id input cannot change another account');
-check(str_contains($response->headers->get('Cache-Control'), 'no-store') && $response->headers->get('Referrer-Policy') === 'no-referrer', 'settings responses do not cache or leak referrers');
+check(str_contains($response->headers->get('Cache-Control'), 'no-store') && $response->headers->get('Referrer-Policy') === 'same-origin', 'settings forbids caching and off-site referrers while allowing EVO same-site CSRF checks');
 $pendingSecret = $cipher->decrypt($store->read(3)->pending_secret);
 $response = $page->handle(Request::create(EVO_MANAGER_URL, 'POST', array_replace($post, ['operation' => 'confirm', 'two_factor_code' => $totp->code($pendingSecret, intdiv(time(), 30))])));
 check($response->getStatusCode() === 200 && $factors->enabled(3), 'settings confirms enrollment');
