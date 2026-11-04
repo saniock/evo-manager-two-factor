@@ -73,14 +73,7 @@ final class TwoFactorServiceProvider extends ServiceProvider
                 . '<input type="hidden" name="_token" value="' . $escape(csrf_token()) . '"></div>'
                 . '<script>' . file_get_contents(dirname(__DIR__) . '/resources/js/login.js') . '</script>';
         });
-        $this->app['events']->listen('evolution.OnManagerMenuPrerender', static function (array $params): string {
-            $menu = $params['menu'];
-            $menu['manager-two-factor'] = [
-                'manager-two-factor', 'main', '2FA', 'index.php?a=2&evo_2fa=settings',
-                Text::get('title'), '', '', 'main', 0, 95, '',
-            ];
-            return serialize($menu);
-        });
+        $this->app['events']->listen('composing: manager::frame.1', [ManagerMenu::class, 'compose']);
         $this->app['events']->listen('evolution.OnManagerPageInit', function (array $params): void {
             if (($_GET['evo_2fa'] ?? null) === 'settings') {
                 $this->app->make(SettingsPage::class)->handle(request())->send();

@@ -215,6 +215,7 @@ check(evo()->make(\EvolutionCMS\UserManager\Services\UserManager::class) === evo
 $field = app('events')->dispatch('evolution.OnManagerLoginFormRender')[0];
 check(str_contains($field, 'two_factor_code') && str_contains($field, 'two_factor_token'), 'login field and pre-authentication CSRF token registered');
 check(count(require dirname(__DIR__) . '/resources/lang/en.php') === count(require dirname(__DIR__) . '/resources/lang/ru.php') && count(require dirname(__DIR__) . '/resources/lang/en.php') === count(require dirname(__DIR__) . '/resources/lang/uk.php'), 'English, Russian and Ukrainian catalogs complete');
+require __DIR__ . '/manager-menu.php';
 try {
     evo()->singleton('UserManager', fn() => new class extends \EvolutionCMS\UserManager\Services\UserManager {});
     evo()->make('UserManager');
