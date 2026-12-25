@@ -222,6 +222,24 @@ try {
     throw new LogicException('custom manager silently replaced');
 } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'explicit adapter'), 'conflicting custom manager fails closed'); }
 
+// A broken key stops the manager and nothing else, and never lets a manager sign-in through: tests/key-scope.php.
+$keyScope = static function (string $case): array {
+    $lines = [];
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/key-scope.php') . ' ' . escapeshellarg($case) . ' 2>&1', $lines);
+    $result = json_decode((string)end($lines), true);
+    if (!is_array($result)) {
+        throw new RuntimeException('key-scope ' . $case . ': ' . implode("\n", $lines));
+    }
+    return $result;
+};
+$refusedEverywhere = ['tested' => 'this checkout', 'boot' => 'ok', 'guarded' => true, 'mgr password' => 'key refused', 'mgr by id' => 'key refused', 'mgr by id, no pipeline' => 'key refused', 'mgr by link' => 'key refused', 'link kept' => true, 'mgr session' => false, 'web password' => 'signed in'];
+check($keyScope('storefront') === $refusedEverywhere, 'broken key: a storefront request boots, every manager sign-in is refused, a web sign-in works');
+check($keyScope('undefined') === $refusedEverywhere, 'broken key: the same when the entry point defines no manager mode at all');
+check($keyScope('console') === $refusedEverywhere, 'broken key: a console command boots, every manager sign-in is refused');
+check($keyScope('manager') === ['tested' => 'this checkout', 'boot' => 'key refused'], 'broken key: a manager request stops at boot');
+$validKey = $keyScope('manager-valid-key');
+check($validKey['boot'] === 'ok' && $validKey['guarded'] === true && $validKey['mgr password'] === 'signed in' && $validKey['mgr by link'] === 'signed in' && $validKey['link kept'] === false && $validKey['mgr session'] === true, 'valid key: a manager request boots and an account without 2FA signs in as before');
+
 session_destroy();
 $output = ob_get_clean();
 echo $output, "\nALL PASS ({$checks} checks)\n";

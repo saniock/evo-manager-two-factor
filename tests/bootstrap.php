@@ -25,6 +25,16 @@ if (!is_file($autoload)) {
 $loader = require $autoload;
 $loader->setClassMapAuthoritative(false);
 $loader->addPsr4('EvolutionCMS\\ManagerTwoFactor\\', dirname(__DIR__) . '/src/', true);
+// An optimized autoloader of a site that has this package installed maps its classes to the installed copy,
+// and a class map wins over PSR-4: without this the tests would pass on the installed copy, not on this checkout.
+$ownPrefix = 'EvolutionCMS\\ManagerTwoFactor\\';
+$ownClasses = [];
+foreach (array_keys($loader->getClassMap()) as $class) {
+    if (str_starts_with($class, $ownPrefix)) {
+        $ownClasses[$class] = dirname(__DIR__) . '/src/' . str_replace('\\', '/', substr($class, strlen($ownPrefix))) . '.php';
+    }
+}
+$loader->addClassMap($ownClasses);
 foreach (['evolution-cms/evolution', 'evolutioncms/evolution'] as $package) {
     $vendorCore = dirname($autoload) . '/' . $package . '/core/src';
     if (is_dir($vendorCore)) {
@@ -41,6 +51,7 @@ if (!class_exists(\EvolutionCMS\Auth\LoginPipeline::class)) {
 final class TwoFactorTestApp extends \Illuminate\Container\Container
 {
     public array $trace = [];
+    public bool $console = false;
     public function getContext(): string { return 'mgr'; }
     public function getConfig($key, $default = null): mixed
     {
@@ -58,7 +69,7 @@ final class TwoFactorTestApp extends \Illuminate\Container\Container
     public function cleanupExpiredLocks(): void { $this->trace[] = 'authProcess'; }
     public function cleanupMultipleActiveUsers(): void {}
     public function configurationIsCached(): bool { return false; }
-    public function runningInConsole(): bool { return false; }
+    public function runningInConsole(): bool { return $this->console; }
 }
 $GLOBALS['twoFactorTestApp'] = new TwoFactorTestApp();
 \Illuminate\Container\Container::setInstance(evo());

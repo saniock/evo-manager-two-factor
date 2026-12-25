@@ -58,8 +58,13 @@ final class TwoFactorServiceProvider extends ServiceProvider
         if (!class_exists(PipelineUserManager::class)) {
             throw new RuntimeException('Manager 2FA requires the complete Evolution CMS 3.5.9 login pipeline.');
         }
+        // The key guards the manager sign-in and nothing else. A storefront page or a console command never reads a
+        // factor, so a broken key must not stop them. A sign-in with context "mgr" still cannot pass without a valid
+        // key wherever it starts: FactorGate cannot be built without the cipher.
+        if ($this->managerRequest()) {
+            $this->app->make(SecretCipher::class);
+        }
         // Validate activation even when another package resolved UserManager before this provider.
-        $this->app->make(SecretCipher::class);
         if (!$this->app->make('UserManager') instanceof TwoFactorUserManager) {
             throw new RuntimeException('Manager 2FA authentication binding was replaced.');
         }
@@ -87,5 +92,11 @@ final class TwoFactorServiceProvider extends ServiceProvider
                 }
             }
         });
+    }
+
+    /** core/artisan defines IN_MANAGER_MODE as true as well, so the console is told apart. */
+    private function managerRequest(): bool
+    {
+        return defined('IN_MANAGER_MODE') && IN_MANAGER_MODE === true && !$this->app->runningInConsole();
     }
 }
